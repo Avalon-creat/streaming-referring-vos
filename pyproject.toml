@@ -1,0 +1,41 @@
+[build-system]
+requires = ["setuptools>=61", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "rvos"
+version = "0.0.1"
+description = "Streaming referring video object segmentation"
+readme = "README.md"
+requires-python = ">=3.12"
+# PyTorch and SAM 3 are installed by scripts/setup_env.sh, because the right
+# PyTorch build depends on the local NVIDIA driver.
+dependencies = [
+    "numpy>=1.26,<2",
+    "pillow",
+    "opencv-python-headless",
+    "scipy",
+    "scikit-image",
+    "einops",
+    "matplotlib",
+    "tqdm",
+    "imageio",
+    "imageio-ffmpeg",
+    "pycocotools",
+    "transformers>=4.49",
+    "accelerate",
+]
+
+[project.optional-dependencies]
+dev = ["pytest", "ruff"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = ["third_party"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
