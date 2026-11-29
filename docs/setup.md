@@ -1,47 +1,41 @@
-# Setup
+# 环境配置
 
-## Requirements
+中文 | [English](setup_en.md)
 
-- Linux with an NVIDIA GPU with at least 24 GB of memory (developed on an L40, 48 GB)
+## 要求
+
+- Linux，NVIDIA 显卡，显存至少 24 GB（开发时用的是 L40，48 GB）
 - conda
-- Access to GitHub (a proxy can be passed for the clone step, see below)
+- 能访问 GitHub（克隆时可以指定代理，见下）
 
-## Install
+## 安装
 
 ```bash
 bash scripts/setup_env.sh
 conda activate rvos
 ```
 
-The script creates a Python 3.12 environment, installs PyTorch 2.7.1, clones
-SAM 3 into `third_party/sam3` at a pinned commit and installs it in editable
-mode, then installs this package.
+脚本会创建 Python 3.12 环境，安装 PyTorch 2.7.1，把 SAM 3 按固定的提交克隆到 `third_party/sam3` 并以可编辑方式安装，最后安装本项目。
 
-If GitHub is only reachable through a proxy:
+如果只能通过代理访问 GitHub：
 
 ```bash
 GIT_PROXY=http://127.0.0.1:1082 bash scripts/setup_env.sh
 ```
 
-### Which PyTorch build
+### 选哪个 PyTorch 版本
 
-The SAM 3 README recommends CUDA 12.6 or newer. The CUDA version a machine can
-run is capped by its NVIDIA driver, so the script defaults to the CUDA 11.8
-build of PyTorch 2.7.1, which works with drivers from 520 upwards. On a recent
-driver, pick a newer build:
+SAM 3 的 README 推荐 CUDA 12.6 及以上。一台机器能用的 CUDA 版本受显卡驱动限制，所以脚本默认安装 PyTorch 2.7.1 的 CUDA 11.8 版本，驱动版本在 520 以上即可使用。驱动较新时可以换成更新的版本：
 
 ```bash
 TORCH_INDEX=https://download.pytorch.org/whl/cu126 bash scripts/setup_env.sh
 ```
 
-## Model weights
+## 模型权重
 
 ### SAM 3
 
-The SAM 3 checkpoint is released under the SAM License through the gated
-Hugging Face repository `facebook/sam3`. If you have access, download `sam3.pt`
-from there into `checkpoints/`. Otherwise, the same file can be fetched from the
-ModelScope mirror, with a checksum check:
+SAM 3 的权重以 SAM License 发布在 Hugging Face 的 `facebook/sam3` 仓库，需要申请访问权限。有权限的话，从那里下载 `sam3.pt` 放到 `checkpoints/`。否则可以从 ModelScope 的镜像下载同一个文件，脚本会校验文件的哈希值：
 
 ```bash
 bash scripts/download_weights.sh
@@ -49,16 +43,7 @@ bash scripts/download_weights.sh
 
 ### Qwen2.5-VL
 
-The scripts expect Qwen2.5-VL-7B-Instruct in
-`checkpoints/Qwen2.5-VL-7B-Instruct` (about 17 GB). From Hugging Face:
-
-```bash
-pip install huggingface_hub
-huggingface-cli download Qwen/Qwen2.5-VL-7B-Instruct \
-    --local-dir checkpoints/Qwen2.5-VL-7B-Instruct
-```
-
-or from ModelScope:
+各脚本默认从 `checkpoints/Qwen2.5-VL-7B-Instruct` 读取 Qwen2.5-VL-7B-Instruct（约 17 GB）。从 ModelScope 下载：
 
 ```bash
 pip install modelscope
@@ -66,30 +51,36 @@ modelscope download --model Qwen/Qwen2.5-VL-7B-Instruct \
     --local_dir checkpoints/Qwen2.5-VL-7B-Instruct
 ```
 
-Another model directory can be given to the scripts with `--vlm`.
+或从 Hugging Face 下载：
 
-## Data
+```bash
+pip install huggingface_hub
+huggingface-cli download Qwen/Qwen2.5-VL-7B-Instruct \
+    --local-dir checkpoints/Qwen2.5-VL-7B-Instruct
+```
 
-The `valid_u` split of MeViS (50 videos with ground-truth masks, CC BY-NC-SA
-4.0) is downloaded into `data/mevis/valid_u/` by:
+模型放在其他目录时，用各脚本的 `--vlm` 参数指定。
+
+## 数据
+
+MeViS 的 `valid_u` 部分（50 段带标注掩码的视频，CC BY-NC-SA 4.0）用下面的脚本下载到 `data/mevis/valid_u/`：
 
 ```bash
 bash scripts/download_mevis.sh
 ```
 
-Set `HF_ENDPOINT` to a mirror, such as `https://hf-mirror.com`, if Hugging Face
-is not reachable directly.
+无法直接访问 Hugging Face 时，把 `HF_ENDPOINT` 设为镜像地址，例如 `https://hf-mirror.com`。
 
-## Directory layout
+## 目录
 
 ```
-docs/          documentation
-scripts/       command-line entry points and setup scripts
-src/rvos/      the Python package
-tests/         unit tests
-third_party/   external code at pinned commits (git-ignored)
-checkpoints/   model weights (git-ignored)
-data/          datasets and test videos (git-ignored)
-outputs/       run outputs (git-ignored)
-logs/          run logs (git-ignored)
+docs/          文档
+scripts/       命令行入口和环境脚本
+src/rvos/      Python 包
+tests/         单元测试
+third_party/   固定版本的外部代码（不进版本库）
+checkpoints/   模型权重（不进版本库）
+data/          数据集和测试视频（不进版本库）
+outputs/       运行结果（不进版本库）
+logs/          运行日志（不进版本库）
 ```
