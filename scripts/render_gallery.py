@@ -21,7 +21,7 @@ from pathlib import Path
 
 from rvos.language import VisionLanguageModel
 from rvos.mevis import MevisSplit
-from rvos.referring import ReferringSegmenter
+from rvos.referring import ReferringConfig, ReferringSegmenter
 from rvos.rendering import render_expression
 from rvos.sam3_model import build_sam3_instance_model
 
@@ -156,7 +156,7 @@ that match the ground truth, and red otherwise.
 </main></body></html>"""
 
 
-def render_all(entries: list[dict], args: argparse.Namespace, output_dir: Path) -> list[tuple]:
+def render_all(entries: list[dict], args: argparse.Namespace, output_dir: Path, config: ReferringConfig) -> list[tuple]:
     """Render the video and the question images of every expression."""
     split = MevisSplit(args.split)
     model = build_sam3_instance_model(args.sam3)
@@ -174,7 +174,7 @@ def render_all(entries: list[dict], args: argparse.Namespace, output_dir: Path) 
         questions_dir.mkdir(parents=True, exist_ok=True)
         expression = expressions[entry["video_id"], entry["expression_id"]]
         run = render_expression(
-            ReferringSegmenter(model, vlm, expression.text),
+            ReferringSegmenter(model, vlm, expression.text, config),
             split,
             expression,
             output_dir / "videos" / f"{name}.mp4",
@@ -190,7 +190,8 @@ def main() -> None:
     output_dir = Path(args.output)
     (output_dir / "videos").mkdir(parents=True, exist_ok=True)
 
-    entries = json.loads(Path(args.scores).read_text())["expressions"]
+    scores = json.loads(Path(args.scores).read_text())
+    entries = scores["expressions"]
     if args.page_only:
         runs = {run["name"]: run for run in json.loads((output_dir / "runs.json").read_text())}
         rendered = [
@@ -199,7 +200,7 @@ def main() -> None:
             for name in [f"{entry['video_id']}_{entry['expression_id']}"]
         ]
     else:
-        rendered = render_all(entries, args, output_dir)
+        rendered = render_all(entries, args, output_dir, ReferringConfig(**scores.get("config", {})))
 
     def gap(item) -> float:
         entry = item[0]

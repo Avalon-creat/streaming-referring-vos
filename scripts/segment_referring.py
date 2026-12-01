@@ -14,7 +14,7 @@ from pathlib import Path
 import numpy as np
 
 from rvos.language import VisionLanguageModel
-from rvos.referring import ReferringSegmenter
+from rvos.referring import ReferringConfig, ReferringSegmenter
 from rvos.sam3_model import build_sam3_instance_model
 from rvos.video_io import VideoWriter, frame_rate, iter_frames
 from rvos.visualization import draw_selection
@@ -28,6 +28,9 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--sam3", default="checkpoints/sam3.pt")
     parser.add_argument("--vlm", default="checkpoints/Qwen2.5-VL-7B-Instruct")
     parser.add_argument("--max-frames", type=int, default=None)
+    parser.add_argument("--memory", action="store_true", help="use causal trajectory and event memory")
+    parser.add_argument("--all-window-frames", action="store_true",
+                        help="show all 8 recent frames in either mode (default: baseline sampling)")
     return parser.parse_args()
 
 
@@ -36,8 +39,12 @@ def main() -> None:
     output_dir = Path(args.output)
     output_dir.mkdir(parents=True, exist_ok=True)
 
+    config = ReferringConfig(
+        memory=args.memory, context_frames=8 if args.all_window_frames else 4,
+        context_stride=1 if args.all_window_frames else 4,
+    )
     segmenter = ReferringSegmenter(
-        build_sam3_instance_model(args.sam3), VisionLanguageModel(args.vlm), args.sentence
+        build_sam3_instance_model(args.sam3), VisionLanguageModel(args.vlm), args.sentence, config
     )
 
     frames = []
@@ -58,6 +65,12 @@ def main() -> None:
 
     summary = {"video": str(args.video), "sentence": args.sentence, "phrase": segmenter.phrase}
     (output_dir / "result.json").write_text(json.dumps({"summary": summary, "frames": frames}))
+    if segmenter.memory is not None:
+        memory = segmenter.memory
+        (output_dir / "memory.json").write_text(json.dumps({
+            "positions_by_frame": memory.positions, "events": memory.events,
+            "decisions": memory.decisions,
+        }, indent=2, ensure_ascii=False))
     print(json.dumps(summary, indent=2))
     print("selection after each question:")
     for record in frames:

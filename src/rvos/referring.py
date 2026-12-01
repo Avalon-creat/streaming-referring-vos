@@ -11,8 +11,7 @@ and asks a vision-language model which tracks the sentence refers to:
    Until a question shown more than one frame has been answered, an empty
    answer is not trusted, and every candidate is output.
 
-Nothing here accumulates evidence, filters what the tracker remembers, or
-detects mistakes; each answer of the language model simply replaces the last.
+Optional track memory adds past visual observations and measured motion to each judgement.
 """
 
 from collections import deque
@@ -23,6 +22,7 @@ import numpy as np
 from PIL import Image
 
 from rvos.language import VisionLanguageModel, propose_phrase, select_tracks
+from rvos.memory import TrackMemory
 from rvos.sam3_model import Sam3InstanceModel
 from rvos.streaming import FrameInstances, InstanceTracker
 from rvos.visualization import draw_marks
@@ -47,6 +47,7 @@ class ReferringConfig:
     # which object a sentence about motion refers to. If the language model names
     # no track then, output every candidate until the next question, not nothing.
     all_candidates_if_first_answer_empty: bool = True
+    memory: bool = False
 
 
 @dataclass(frozen=True)
@@ -100,6 +101,7 @@ class ReferringSegmenter:
         # The noun phrase given to the detector, known after the first frame.
         self.phrase: str | None = None
 
+        self.memory = TrackMemory(sentence) if self.config.memory else None
         self._tracker: InstanceTracker | None = None
         # The tracks named last; None while every candidate is to be output.
         self._selected: tuple[int, ...] | None = ()
@@ -115,6 +117,8 @@ class ReferringSegmenter:
             self._tracker = InstanceTracker(self.model, self.phrase)
 
         instances = self._tracker.step(frame)
+        if self.memory is not None:
+            self.memory.observe(instances.frame_index, instances.track_ids, instances.masks)
         marked = _marked_frame(
             frame, instances, self.config.context_max_side, self.config.label_placement
         )
@@ -122,7 +126,7 @@ class ReferringSegmenter:
 
         judgement = None
         if instances.frame_index % self.config.judge_interval == 0:
-            judgement = self._ask_language_model()
+            judgement = self._ask_language_model(frame.size)
             undecided = (
                 self.config.all_candidates_if_first_answer_empty
                 and len(judgement.frames) == 1
@@ -142,13 +146,35 @@ class ReferringSegmenter:
             judgement=judgement,
         )
 
-    def _ask_language_model(self) -> Judgement:
+    def _ask_language_model(self, size) -> Judgement:
         """Ask which of the recently seen tracks the sentence refers to."""
         # Walk back from the newest frame in steps of the stride, then restore time order.
         shown = list(self._recent)[::-1][:: self.config.context_stride][::-1]
         frames = [frame for _, frame, _ in shown]
         candidate_ids = sorted({i for _, _, ids in shown for i in ids})
-        if candidate_ids:
+        if candidate_ids and self.memory is not None:
+            end = shown[-1][0]
+            indices = [index for index, _, _ in shown]
+            visible = {t: self.memory.positions[t].keys() for t in indices}
+            comparison = self.memory.comparison(
+                candidate_ids, max(0, end - self.config.judge_interval), end, size
+            )
+            prompt = self.memory.prompt(indices, candidate_ids, comparison)
+            answer = self.vlm.ask(frames, prompt, max_new_tokens=512)
+            parsed = self.memory.accept(answer, visible)
+            raw_answer = answer
+            if parsed is None:
+                selected, fallback = select_tracks(self.vlm, frames, self.sentence, candidate_ids)
+                answer += "\nFallback: " + fallback
+                updates = []
+            else:
+                selected, updates = parsed
+            self.memory.decisions.append({
+                "frame": end, "shown": indices, "comparison": comparison,
+                "answer": raw_answer, "fallback": parsed is None,
+                "updates": updates, "selected_ids": selected,
+            })
+        elif candidate_ids:
             selected, answer = select_tracks(self.vlm, frames, self.sentence, candidate_ids)
         else:
             # Nothing is being tracked, so there is nothing to ask about.
