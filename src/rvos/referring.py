@@ -36,9 +36,9 @@ class ReferringConfig:
     # Number of frames between two questions to the language model.
     judge_interval: int = 8
     # Number of frames shown to the language model per question.
-    context_frames: int = 4
+    context_frames: int | None = None
     # Spacing, in video frames, between the frames shown.
-    context_stride: int = 4
+    context_stride: int | None = None
     # Longer side, in pixels, of the frames shown to the language model.
     context_max_side: int = 640
     # Where each track's number is drawn on those frames: "center" or "beside".
@@ -48,6 +48,13 @@ class ReferringConfig:
     # no track then, output every candidate until the next question, not nothing.
     all_candidates_if_first_answer_empty: bool = True
     memory: bool = False
+
+    def __post_init__(self):
+        # Explicit values from saved evaluations reproduce their original sampling.
+        if self.context_frames is None:
+            object.__setattr__(self, "context_frames", 8 if self.memory else 4)
+        if self.context_stride is None:
+            object.__setattr__(self, "context_stride", 1 if self.memory else 4)
 
 
 @dataclass(frozen=True)
@@ -159,7 +166,7 @@ class ReferringSegmenter:
             comparison = self.memory.comparison(
                 candidate_ids, max(0, end - self.config.judge_interval), end, size
             )
-            prompt = self.memory.prompt(indices, candidate_ids, comparison)
+            prompt = self.memory.prompt(indices, candidate_ids, sorted(visible[end]), comparison)
             answer = self.vlm.ask(frames, prompt, max_new_tokens=512)
             parsed = self.memory.accept(answer, visible)
             raw_answer = answer

@@ -59,7 +59,7 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument("--memory", action="store_true", help="use causal trajectory and event memory")
     parser.add_argument("--all-window-frames", action="store_true",
-                        help="show all 8 recent frames in either mode (default: baseline sampling)")
+                        help="show all 8 recent frames (already the default with --memory)")
     return parser.parse_args()
 
 
@@ -94,8 +94,8 @@ def main() -> None:
     model = build_sam3_instance_model(args.sam3)
     vlm = VisionLanguageModel(args.vlm)
     config = ReferringConfig(
-        memory=args.memory, context_frames=8 if args.all_window_frames else 4,
-        context_stride=1 if args.all_window_frames else 4,
+        memory=args.memory, context_frames=8 if args.all_window_frames else None,
+        context_stride=1 if args.all_window_frames else None,
         label_placement=args.label_placement,
         all_candidates_if_first_answer_empty=not args.trust_first_answer,
     )

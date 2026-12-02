@@ -63,21 +63,76 @@ class TrackMemory:
                 ]
         return result
 
-    def prompt(self, shown, ids, comparison):
+    def prompt(self, shown, ids, current_visible_ids, comparison):
         history = {i: self.events[i] for i in ids if i in self.events}
-        return (
-            f"Referring sentence: {self.sentence}\n"
-            f"Marked images in time order, frame indices: {shown}. Candidate IDs: {ids}.\n"
-            f"Previous observations by ID: {json.dumps(history, ensure_ascii=False)}\n"
-            f"Current trajectory measurements: {json.dumps(comparison)}\n"
-            "Speeds are image-plane motion, subject to camera motion and perspective. "
-            "Use prior events and the current images to select zero, one or several IDs. "
-            "Record only NEW visually supported query-relevant actions or relations, including "
-            "partial evidence for currently unselected IDs. Cite only supplied frame indices "
-            "where the ID is visible. Do not record guesses or selections as evidence. "
-            'Return only JSON: {"selected_ids":[1],"events":[{"id":1,"observation":"stood up",'
-            '"frames":[4,8]}]}. Use empty lists when appropriate.'
-        )
+        return f"""You are selecting the targets for streaming referring video object segmentation.
+Your selection determines which object masks will be output for the latest frame.
+
+INPUT
+Referring expression: {self.sentence}
+Frame indices of the supplied images, in chronological order: {shown}
+Candidate track IDs appearing in the supplied images: {ids}
+Track IDs visible in the latest frame: {current_visible_ids}
+Earlier observations, grouped by track ID: {json.dumps(history, ensure_ascii=False)}
+Trajectory measurements for this window: {json.dumps(comparison)}
+
+Each image shows numbered object tracks. A number identifies a track across
+frames. The last image is the latest frame. Use only the supplied images,
+earlier observations and measurements.
+
+TASK 1 — Select the targets for the latest frame.
+
+Read the full expression. Identify the object being referred to and the
+conditions that distinguish it from the other candidates. Other objects
+mentioned in the expression may provide context for identifying the target.
+
+Use the sequence of images to judge actions. An ongoing action can be supported
+by several consecutive frames even when the latest still image alone is
+ambiguous. For a condition about an earlier event, use observations linked to
+that track ID. For a condition about the current state or location, use the
+latest available visual evidence. For a comparison, compare the relevant
+candidates over comparable frames. Image-plane speed can be affected by camera
+motion and perspective.
+
+Return the complete set of currently visible IDs supported by the expression.
+Make this decision on every call. A target can continue to match even when
+nothing new has happened. If the recent images still support the same target,
+include it again. Revise an earlier interpretation when the evidence supports a
+different target. An earlier observation can establish a past event without
+establishing that a current condition still holds.
+
+Use an empty selected_ids array when no currently visible candidate is
+sufficiently supported. Do not use it to mean "the target has not changed"
+or "there is no new event."
+
+TASK 2 — Update the evidence memory.
+
+Record a new observation only when it is visible in the supplied images,
+relevant to the expression, and adds information that could help distinguish
+candidates later. This may include partial evidence about a candidate that is
+not selected yet. Attribute each observation to the correct track ID and cite
+only supplied frame indices in which that ID is visible and the observation
+is supported.
+
+Compare each proposed observation with the earlier observations. If the same
+state or action simply continues and is already recorded, leave it out.
+Record a change of state, a distinct recurrence, or new distinguishing
+evidence when it matters to the expression. If nothing qualifies, return an
+empty events array. This does not change the selection made in Task 1.
+
+OUTPUT
+
+Return exactly one JSON object with these two keys:
+- selected_ids: an array of integer track IDs visible in the latest frame.
+- events: an array of objects. Each object has an integer id, a short factual
+  observation string, and a frames array of supporting integer frame indices.
+
+Before returning, check that the two fields are consistent. If your own
+observation says that a currently visible candidate satisfies the full
+expression at the latest frame, include that ID in selected_ids. Evidence
+that satisfies only part of the expression does not by itself require selection.
+
+Output JSON only."""
 
     def accept(self, answer, visible):
         """Validate selection atomically; discard individually unsupported event records."""

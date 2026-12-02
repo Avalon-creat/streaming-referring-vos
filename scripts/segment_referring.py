@@ -30,7 +30,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--max-frames", type=int, default=None)
     parser.add_argument("--memory", action="store_true", help="use causal trajectory and event memory")
     parser.add_argument("--all-window-frames", action="store_true",
-                        help="show all 8 recent frames in either mode (default: baseline sampling)")
+                        help="show all 8 recent frames (already the default with --memory)")
     return parser.parse_args()
 
 
@@ -40,8 +40,8 @@ def main() -> None:
     output_dir.mkdir(parents=True, exist_ok=True)
 
     config = ReferringConfig(
-        memory=args.memory, context_frames=8 if args.all_window_frames else 4,
-        context_stride=1 if args.all_window_frames else 4,
+        memory=args.memory, context_frames=8 if args.all_window_frames else None,
+        context_stride=1 if args.all_window_frames else None,
     )
     segmenter = ReferringSegmenter(
         build_sam3_instance_model(args.sam3), VisionLanguageModel(args.vlm), args.sentence, config

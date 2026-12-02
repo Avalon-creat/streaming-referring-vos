@@ -28,7 +28,10 @@ class TrackMemoryTests(unittest.TestCase):
         answer = json.dumps({"selected_ids": [], "events": [event]})
         self.assertEqual(memory.accept(answer, visible), ([], [event]))
         self.assertEqual(memory.accept(answer, visible), ([], []))
-        self.assertIn("stood up", memory.prompt([24], [2], {}))
+        prompt = memory.prompt([24, 25], [1, 2], [2], {})
+        self.assertIn("stood up", prompt)
+        self.assertIn("Track IDs visible in the latest frame: [2]", prompt)
+        self.assertIn("Candidate track IDs appearing in the supplied images: [1, 2]", prompt)
         self.assertIsNone(memory.accept("truncated", visible))
         event["frames"] = [8]
         self.assertEqual(memory.accept(json.dumps({"selected_ids": [2], "events": [event]}), visible), ([2], []))

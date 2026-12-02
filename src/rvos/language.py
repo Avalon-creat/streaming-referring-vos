@@ -6,7 +6,7 @@ from pathlib import Path
 
 import torch
 from PIL import Image
-from transformers import AutoModelForImageTextToText, AutoProcessor
+from transformers import AutoConfig, AutoModelForImageTextToText, AutoProcessor
 
 PHRASE_PROMPT = """\
 A segmentation model has to find the objects described by this sentence in a video:
@@ -37,7 +37,15 @@ class VisionLanguageModel:
 
     def __init__(self, model_path: str | Path, device: str = "cuda"):
         self.processor = AutoProcessor.from_pretrained(model_path)
-        self.model = AutoModelForImageTextToText.from_pretrained(
+        config = AutoConfig.from_pretrained(model_path)
+        self.template_options = {}
+        model_class = AutoModelForImageTextToText
+        if config.model_type == "qwen3_5":
+            from transformers import Qwen3_5ForConditionalGeneration
+
+            model_class = Qwen3_5ForConditionalGeneration
+            self.template_options["enable_thinking"] = False
+        self.model = model_class.from_pretrained(
             model_path, dtype=torch.bfloat16
         ).to(device)
         self.model.eval()
@@ -51,6 +59,7 @@ class VisionLanguageModel:
             [{"role": "user", "content": content}],
             add_generation_prompt=True,
             tokenize=True,
+            **self.template_options,
             return_dict=True,
             return_tensors="pt",
         ).to(self.model.device)
