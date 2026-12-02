@@ -15,20 +15,26 @@ from rvos.memory import TrackMemory
 
 def prepare(args):
     from rvos.mevis import MevisSplit
-    from rvos.metrics import region_similarity
-    from rvos.referring import _marked_frame
     from rvos.sam3_model import build_sam3_instance_model
+
+    prepare_video(args, MevisSplit(args.split), build_sam3_instance_model(args.sam3))
+
+
+def prepare_video(args, split, model, *, score_frames=False):
+    import numpy as np
+    from rvos.metrics import region_similarity, boundary_accuracy
+    from rvos.referring import _marked_frame
     from rvos.streaming import InstanceTracker
     from rvos.video_io import iter_frames
 
-    split = MevisSplit(args.split)
     expression = next(e for e in split.expressions(args.video) if e.expression_id == args.expression)
     if len(expression.object_ids) != 1:
         raise ValueError("This diagnostic expects a single-target expression.")
     targets = split.target_masks(expression)
-    tracker = InstanceTracker(build_sam3_instance_model(args.sam3), args.phrase)
+    tracker = InstanceTracker(model, args.phrase)
     memory = TrackMemory(expression.text)
     args.cache.mkdir(parents=True, exist_ok=False)
+    scores = []
     cases = []
     images = []
     for t, frame in enumerate(iter_frames(split.frames_dir(args.video))):
@@ -37,6 +43,16 @@ def prepare(args):
         path = args.cache / f"{t}.png"
         _marked_frame(frame, instances, 640, "center").save(path)
         images.append(hashlib.sha256(path.read_bytes()).hexdigest())
+        if score_frames:
+            target = targets[t]
+            scores.append({
+                "empty": [float(not target.any()), boundary_accuracy(np.zeros_like(target), target)],
+                "tracks": {
+                    int(i): [region_similarity(mask, target), boundary_accuracy(mask, target)]
+                    for i, mask in zip(instances.track_ids, instances.masks)
+                    if int(i) in memory.positions[t]
+                },
+            })
         if t % 8:
             continue
         shown = list(range(max(0, t - 7), t + 1))
@@ -55,6 +71,10 @@ def prepare(args):
                           best_ids=reference, best_iou=best))
     manifest = dict(video=args.video, expression=args.expression, sentence=expression.text,
                     phrase=args.phrase, spatial_query=args.spatial_query, cases=cases, images=images)
+    if len(images) != len(targets):
+        raise ValueError("Frame and annotation counts differ")
+    if score_frames:
+        manifest["frame_scores"] = scores
     (args.cache / "manifest.json").write_text(json.dumps(manifest))
     print(f"Prepared {len(cases)} judgement frames in {args.cache}")
 

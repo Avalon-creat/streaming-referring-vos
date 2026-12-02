@@ -1,0 +1,98 @@
+[
+  {
+    "video": "e8d09effc9e0",
+    "expression": "2",
+    "sentence": "lighter one of two fighting yaks",
+    "phrase": "yak",
+    "group": "spatial",
+    "last_evidence_frame": null
+  },
+  {
+    "video": "3dde46eaaf53",
+    "expression": "0",
+    "sentence": "The monkey sitting crouched at the center of the hole.",
+    "phrase": "monkey",
+    "group": "spatial",
+    "last_evidence_frame": null
+  },
+  {
+    "video": "a2de8ecf0da5",
+    "expression": "1",
+    "sentence": "most top long fish",
+    "phrase": "fish",
+    "group": "spatial",
+    "last_evidence_frame": null
+  },
+  {
+    "video": "7e2c7992b71f",
+    "expression": "1",
+    "sentence": "yellow truck move forward",
+    "phrase": "truck",
+    "group": "spatial",
+    "last_evidence_frame": null
+  },
+  {
+    "video": "3ab5432a1927",
+    "expression": "0",
+    "sentence": "Bear chasing another bear around by walking in circle",
+    "phrase": "bear",
+    "group": "action",
+    "last_evidence_frame": null
+  },
+  {
+    "video": "84bf89fe11fe",
+    "expression": "0",
+    "sentence": "Man pushing bicycle around in a circle",
+    "phrase": "person",
+    "group": "action",
+    "last_evidence_frame": null
+  },
+  {
+    "video": "16ae95660b3a",
+    "expression": "1",
+    "sentence": "elephant walking behind and putting its trunk on others ",
+    "phrase": "elephant",
+    "group": "action",
+    "last_evidence_frame": null
+  },
+  {
+    "video": "521a90b654ca",
+    "expression": "2",
+    "sentence": "puppy that overwhelms another puppy",
+    "phrase": "puppy",
+    "group": "action",
+    "last_evidence_frame": null
+  },
+  {
+    "video": "8a612caa0f89",
+    "expression": "1",
+    "sentence": "The bear that turned its back on us at the beginning",
+    "phrase": "bear",
+    "group": "history",
+    "last_evidence_frame": null
+  },
+  {
+    "video": "4fddcf8823f0",
+    "expression": "5",
+    "sentence": "The bird that arrived at the bottom of the cage first.",
+    "phrase": "bird",
+    "group": "history",
+    "last_evidence_frame": null
+  },
+  {
+    "video": "6b9e77720852",
+    "expression": "1",
+    "sentence": "fish stay still and is the final to move, then swim around",
+    "phrase": "fish",
+    "group": "history",
+    "last_evidence_frame": null
+  },
+  {
+    "video": "f610df51c78a",
+    "expression": "0",
+    "sentence": "The horse facing right then turning and facing left",
+    "phrase": "horse",
+    "group": "history",
+    "last_evidence_frame": null
+  }
+]
