@@ -14,13 +14,17 @@ from rvos.memory import TrackMemory
 ARMS = ("short", "short_repeat")
 
 
-TASK = """Use the numbered frames, trajectory measurements, and earlier observations
+CONTEXT_RULE = ("Select a track only if the expression refers to that object. "
+                "An object mentioned only to describe another target is context.")
+
+TASK = f"""Use the numbered frames, trajectory measurements, and earlier observations
 to identify the objects referred to by the expression. Track IDs persist
 across frames. The last image is the current frame.
 
 Selection:
 Read the full expression to determine which objects it refers to. Select
 all currently visible track IDs supported by the expression.
+{CONTEXT_RULE}
 
 Return each matching ID once. Return [] if no currently visible candidate
 is sufficiently supported. Make a selection on every call, including when
