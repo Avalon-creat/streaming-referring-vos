@@ -9,10 +9,47 @@ from PIL import Image
 
 from compare_qwen import read_selection
 from mevis_paired import load_plan, metrics
-from mevis_prompt_factorial import questions
 from rvos.memory import TrackMemory
 
 ARMS = ("short", "short_repeat")
+
+
+TASK = """Use the numbered frames, trajectory measurements, and earlier observations
+to identify the objects referred to by the expression. Track IDs persist
+across frames. The last image is the current frame.
+
+Selection:
+Read the full expression to determine which objects it refers to. Select
+all currently visible track IDs supported by the expression.
+
+Return each matching ID once. Return [] if no currently visible candidate
+is sufficiently supported. Make a selection on every call, including when
+the same targets continue to match and there is no new event.
+
+Memory:
+Record new observations that are visible in the supplied frames, relevant
+to the expression, and useful for distinguishing candidates later. Describe
+what happened and identify the participants when relevant. Cite only
+supplied frames that support the observation and in which its track is
+visible. An observation may concern any candidate, including one that is
+not selected. Skip already recorded continuations. Return [] for events
+when there is no new evidence. Record observations only; do not record other judgments.
+
+Output JSON only, with exactly these fields:
+- selected_ids: an array of integer track IDs visible in the current frame.
+- events: an array of objects with integer id, factual observation string,
+  and an array of supporting frame indices named frames."""
+
+
+def selection_prompt(memory, case, arm):
+    base = memory.prompt(case["shown"], case["ids"], case["visible"][str(case["frame"])], case["comparison"])
+    header, separator, _ = base.partition("\nEach image shows numbered object tracks.")
+    if not separator:
+        raise ValueError("Unexpected input header")
+    task = TASK
+    if arm == "short_repeat":
+        task = task.replace("Output JSON only,", f"Referring expression: {memory.sentence}\nOutput JSON only,", 1)
+    return header + "\n" + task
 
 
 def write_json(path, value):
@@ -69,15 +106,13 @@ def select_video(dest, sample, arm, model):
         comparison = memory.comparison(pool, max(0, t - 8), t, (masks.shape[2], masks.shape[1]))
         case = dict(frame=t, shown=shown, visible={str(i): v for i, v in visible.items()},
                     ids=pool, comparison=comparison)
-        prompt = questions(memory, case)[arm]
+        prompt = selection_prompt(memory, case, arm)
         images = []
         for i in shown:
             with Image.open(dest / f"{i}.png") as image:
                 images.append(image.convert("RGB"))
         answer = model.ask(images, prompt, max_new_tokens=512)
         selected = read_selection(answer, visible[t], window=True)
-        if selected is not None and len(selected) > 1:
-            selected = None
         updates = []
         if selected is not None:
             _, updates = memory.accept(answer, visible)
@@ -92,9 +127,18 @@ def select(args, plan):
     model = VisionLanguageModel(args.model)
     for sample in plan:
         dest = args.output / args.arm / sample["video"]
-        decisions = select_video(dest, sample, args.arm, model)
+        source = (args.baseline or args.output) / args.arm / sample["video"]
+        decisions = select_video(source, sample, args.arm, model)
+        dest.mkdir(parents=True, exist_ok=True)
         write_json(dest / "decisions.json", decisions)
         print(args.arm, sample["video"], len(decisions), "decisions", flush=True)
+
+
+def selected_mask(ids, masks, selected, target):
+    if not selected:
+        return np.zeros_like(target)
+    indices = np.flatnonzero(np.isin(ids, selected))
+    return np.logical_or.reduce(masks[indices], axis=0) if indices.size else np.zeros_like(target)
 
 
 def score(args, plan):
@@ -103,17 +147,20 @@ def score(args, plan):
 
     split = MevisSplit(args.split)
     rows = []
+    arms = ("baseline", "short") if args.baseline else ARMS
+    gain_key = "new_minus_baseline" if args.baseline else "repeat_gain"
     for sample in plan:
         video = sample["video"]
         expression = next(e for e in split.expressions(video) if e.expression_id == sample["expression"])
-        if expression.text != sample["sentence"] or len(expression.object_ids) != 1:
+        if expression.text != sample["sentence"]:
             raise ValueError(f"Unexpected expression for {video}")
         targets = split.target_masks(expression)
         row = dict(video=video, group=sample["group"])
-        for arm in ARMS:
-            dest = args.output / arm / video
+        for arm in arms:
+            dest = (args.baseline / "short" if args.baseline else args.output / arm) / video
+            logs = args.output / arm / video if arm != "baseline" else dest
             info = json.loads((dest / "input.json").read_text())
-            decisions = json.loads((dest / "decisions.json").read_text())
+            decisions = json.loads((logs / "decisions.json").read_text())
             if (info != dict(sample=sample, frames=len(targets)) or
                     [d["frame"] for d in decisions] != list(range(0, len(targets), 8))):
                 raise ValueError(f"Incomplete result at {dest}")
@@ -121,22 +168,22 @@ def score(args, plan):
             for t, target in enumerate(targets):
                 ids, masks = candidates(dest, t)
                 selected = decisions[t // 8]["selected"]
-                pred = np.zeros_like(target)
-                if selected and selected[0] in ids:
-                    pred = masks[np.flatnonzero(ids == selected[0])[0]]
+                pred = selected_mask(ids, masks, selected, target)
                 values.append((region_similarity(pred, target), boundary_accuracy(pred, target)))
             scores = metrics(values, 0)
             row[arm] = dict(**{k: 100 * scores[k] for k in ("J", "F", "JF")},
                             windows=len(decisions), invalid=sum(d["selected"] is None for d in decisions),
+                            multi=sum(len(d["selected"] or []) > 1 for d in decisions),
                             empty=sum(d["selected"] == [] for d in decisions))
-        row["repeat_gain"] = row["short_repeat"]["JF"] - row["short"]["JF"]
+        row[gain_key] = row[arms[1]]["JF"] - row[arms[0]]["JF"]
         rows.append(row)
-        print(video, "repeat gain", round(row["repeat_gain"], 2), flush=True)
-    summary = {arm: {k: mean(r[arm][k] for r in rows) for k in ("J", "F", "JF")} for arm in ARMS}
-    for arm in ARMS:
-        summary[arm].update({k: sum(r[arm][k] for r in rows) for k in ("windows", "invalid", "empty")})
-    gains = [r["repeat_gain"] for r in rows]
-    summary.update(repeat_gain=mean(gains), wins=sum(g > 1e-9 for g in gains),
+        print(video, gain_key, round(row[gain_key], 2), flush=True)
+    summary = {arm: {k: mean(r[arm][k] for r in rows) for k in ("J", "F", "JF")} for arm in arms}
+    for arm in arms:
+        summary[arm].update({k: sum(r[arm][k] for r in rows) for k in ("windows", "invalid", "empty", "multi")})
+    gains = [r[gain_key] for r in rows]
+    summary[gain_key] = mean(gains)
+    summary.update(wins=sum(g > 1e-9 for g in gains),
                    ties=sum(abs(g) <= 1e-9 for g in gains), losses=sum(g < -1e-9 for g in gains))
     write_json(args.output / "report.json", dict(summary=summary, videos=rows))
     print(json.dumps(summary, indent=2))
@@ -151,7 +198,11 @@ def main():
     parser.add_argument("--split", type=Path, default=Path("data/mevis/valid_u"))
     parser.add_argument("--sam3", type=Path, default=Path("checkpoints/sam3.pt"))
     parser.add_argument("--model", type=Path, default=Path("/root/autodl-tmp/rvos/checkpoints/Qwen3.5-9B"))
+    parser.add_argument("--baseline", type=Path, help="reuse the saved short arm candidates and compare its decisions")
     args = parser.parse_args()
+    if args.baseline and (args.baseline.resolve() == args.output.resolve() or
+                          args.stage == "generate" or args.arm == "short_repeat"):
+        parser.error("--baseline requires a separate output and applies only to non-repeat selection/scoring")
     if args.stage != "score" and not args.arm:
         parser.error("--arm is required for candidate generation and selection")
     {"generate": generate, "select": select, "score": score}[args.stage](args, load_plan(args.plan))
