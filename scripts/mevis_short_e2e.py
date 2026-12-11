@@ -33,12 +33,28 @@ what happened and identify the participants when relevant. Cite only
 supplied frames that support the observation and in which its track is
 visible. An observation may concern any candidate, including one that is
 not selected. Skip already recorded continuations. Return [] for events
-when there is no new evidence. Record observations only; do not record other judgments.
+when there is no new evidence. Record observations only; do not record other judgments."""
 
-Output JSON only, with exactly these fields:
-- selected_ids: an array of integer track IDs visible in the current frame.
-- events: an array of objects with integer id, factual observation string,
-  and an array of supporting frame indices named frames."""
+OUTPUT_FORMAT = """Return one JSON object with exactly two keys: "selected_ids" and "events".
+This example shows the structure when both arrays are empty:
+
+{"selected_ids": [], "events": []}
+
+"selected_ids" contains the integer track IDs you selected in the current
+frame. Include each selected ID once. The array may contain zero, one,
+or multiple IDs.
+
+"events" contains one object per new observation. Each object has exactly
+three keys:
+- "id": the integer track ID the observation concerns.
+- "observation": a short string describing what was observed.
+- "frames": a non-empty array of integer frame indices from the supplied
+  images that support this observation.
+
+Fill the two arrays independently. A selected track can have no new event.
+
+Return exactly one valid JSON object. Do not include Markdown fences,
+headings, explanations, or any text before or after the object."""
 
 
 def selection_prompt(memory, case, arm):
@@ -46,10 +62,10 @@ def selection_prompt(memory, case, arm):
     header, separator, _ = base.partition("\nEach image shows numbered object tracks.")
     if not separator:
         raise ValueError("Unexpected input header")
-    task = TASK
+    output = OUTPUT_FORMAT
     if arm == "short_repeat":
-        task = task.replace("Output JSON only,", f"Referring expression: {memory.sentence}\nOutput JSON only,", 1)
-    return header + "\n" + task
+        output = f"Referring expression: {memory.sentence}\n" + output
+    return header + "\n" + TASK + "\n\n" + output
 
 
 def write_json(path, value):
