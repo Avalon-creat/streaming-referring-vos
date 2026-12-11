@@ -1,0 +1,18 @@
+{
+  "pairs": [
+    {"name": "chase", "single": "The bear chasing another bear around in a circle.", "multiple": "The two bears chasing each other around in a circle."},
+    {"name": "context_numeral", "single": "The bear chasing two other bears.", "multiple": "The bears chasing another bear."},
+    {"name": "partitive", "single": "The lighter one of the two fighting yaks.", "multiple": "Both of the fighting yaks."},
+    {"name": "passive", "single": "The puppy being pushed by the other puppies.", "multiple": "The puppies being pushed by the other puppy."},
+    {"name": "coordination", "single": "The horse that turns left and then stops.", "multiple": "The horse that turns left and the pony that stops."},
+    {"name": "spatial", "single": "The truck between the two buses.", "multiple": "The buses on either side of the truck."},
+    {"name": "ordinal", "single": "The second bird to land on the cage.", "multiple": "The first two birds to land on the cage."},
+    {"name": "number_invariant_noun", "single": "The fish that is swimming behind the rocks.", "multiple": "The fish that are swimming behind the rock."}
+  ],
+  "unclear": [
+    "The fish near the rock.",
+    "The sheep walking behind the fence.",
+    "The deer at the edge of the water.",
+    "The aircraft on the runway."
+  ]
+}
