@@ -29,7 +29,19 @@ def evidence(src, sample):
     return info["frames"], digest(json.dumps([info, hashes]).encode())
 
 
-def run_video(args, sample, infer, schedule=None):
+def visual_frames(t, sampling):
+    if sampling == "recent8":
+        return list(range(max(0, t - 7), t + 1))
+    if sampling != "uniform16":
+        raise ValueError(f"Unknown visual sampling: {sampling}")
+    # Last frame of each equal-duration bin; include the current frame.
+    start = max(0, t - 15)
+    length = t - start + 1
+    count = min(8, length)
+    return [start + k * length // count - 1 for k in range(1, count + 1)]
+
+
+def run_video(args, sample, infer, schedule=None, sampling="recent8"):
     src = args.images / "short" / sample["video"]
     n, shared = evidence(src, sample)
     dest = args.output / args.stage / sample["video"]
@@ -49,7 +61,7 @@ def run_video(args, sample, infer, schedule=None):
             reasons = schedule.step(t, ids, masks, selected)
             if not reasons:
                 continue
-        shown = list(range(max(0, t-7), t+1))
+        shown = visual_frames(t, sampling)
         visible = {i: sorted(memory.positions[i]) for i in shown}
         pool = sorted(set().union(*visible.values()))
         comparison = memory.comparison(pool, max(0, t-8), t, (masks.shape[2], masks.shape[1]))

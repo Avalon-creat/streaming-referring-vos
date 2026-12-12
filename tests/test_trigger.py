@@ -41,3 +41,30 @@ class TriggerTest(unittest.TestCase):
     def test_fixed_ticks(self):
         s = Schedule("fixed", 0.1)
         self.assertEqual([t for t in range(18) if s.step(t, [], [], [])], [0, 8, 16])
+
+
+class SamplingTest(unittest.TestCase):
+    def test_uniform_windows(self):
+        from mevis_backend_e2e import visual_frames
+        for t in range(35):
+            recent = visual_frames(t, "recent8")
+            uniform = visual_frames(t, "uniform16")
+            self.assertEqual(len(recent), len(uniform))
+            self.assertEqual(uniform[-1], t)
+            self.assertEqual(uniform, sorted(set(uniform)))
+            self.assertGreaterEqual(uniform[0], max(0, t - 15))
+            if t < 8:
+                self.assertEqual(recent, uniform)
+        self.assertEqual(visual_frames(16, "uniform16"), list(range(2, 17, 2)))
+        self.assertEqual(visual_frames(21, "uniform16"), list(range(7, 22, 2)))
+
+    def test_periodic_and_early_calls(self):
+        s = Schedule("iou", 0.1, interval=16)
+        calls = {}
+        for t in range(34):
+            mask = np.array([[t < 8, t >= 8]])
+            reason = s.step(t, [1], [mask], [1])
+            if reason:
+                calls[t] = reason
+        self.assertEqual(list(calls), [0, 8, 16, 32])
+        self.assertEqual(calls[8], {"low_iou": {"1": 0.0}})

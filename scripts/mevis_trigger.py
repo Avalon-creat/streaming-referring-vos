@@ -14,7 +14,8 @@ ARMS = ("fixed", "visibility", "iou")
 
 
 class Schedule:
-    def __init__(self, arm, threshold):
+    def __init__(self, arm, threshold, interval=8):
+        self.interval = interval
         self.arm = arm
         self.threshold = threshold
         self.previous = {}
@@ -24,7 +25,7 @@ class Schedule:
 
     def step(self, frame, ids, masks, selected):
         reasons = {}
-        if frame % 8 == 0:
+        if frame % self.interval == 0:
             reasons["periodic"] = True
         if self.arm == "fixed":
             return reasons
@@ -59,13 +60,13 @@ class Schedule:
         return reasons
 
 
-def score(args, plan):
+def score(args, plan, arms=ARMS, interval=8):
     from rvos.mevis import MevisSplit
     from rvos.metrics import boundary_accuracy, region_similarity
 
     split = MevisSplit(args.split)
     videos = {}
-    totals = {arm: Counter() for arm in ARMS}
+    totals = {arm: Counter() for arm in arms}
     for sample in plan:
         video = sample["video"]
         src = args.images / "short" / video
@@ -75,36 +76,36 @@ def score(args, plan):
         if len(targets) != n or expr.text != sample["sentence"]:
             raise ValueError(f"Annotation mismatch for {video}")
         calls = {}
-        for arm in ARMS:
+        for arm in arms:
             index = load(args.output / arm / video / "timeline.json")
             if index["frames"] != n or index["evidence"] != fingerprint:
                 raise ValueError(f"Evidence mismatch for {arm}/{video}")
             calls[arm] = {row["frame"]: row for row in index["calls"]}
-            if not set(range(0, n, 8)).issubset(calls[arm]):
+            if not set(range(0, n, interval)).issubset(calls[arm]):
                 raise ValueError(f"Incomplete decisions for {arm}/{video}")
-        scores = {arm: [] for arm in ARMS}
+        scores = {arm: [] for arm in arms}
         selected = {}
         effects = []
         for t, target in enumerate(targets):
             ids, masks = candidates(src, t)
-            for arm in ARMS:
+            for arm in arms:
                 row = calls[arm].get(t)
                 if row:
                     previous = selected.get(arm)
                     selected[arm] = row["selected"]
-                    totals[arm].update(calls=1, extra=int(t % 8 != 0), seconds=row["seconds"],
+                    totals[arm].update(calls=1, extra=int(t % interval != 0), seconds=row["seconds"],
                                        invalid=int(row["selected"] is None), empty=int(row["selected"] == []))
                 mask = selected_mask(ids, masks, selected[arm], target)
                 j = region_similarity(mask, target)
                 scores[arm].append((j, boundary_accuracy(mask, target)))
-                if row and t % 8:
+                if row and t % interval:
                     held = selected_mask(ids, masks, previous, target)
                     effects.append(dict(arm=arm, frame=t, reasons=row["reasons"], before=previous,
                                         after=selected[arm], J_hold=region_similarity(held, target), J_after=j))
         videos[video] = dict(scores={arm: metrics(values, 0) for arm, values in scores.items()},
                              extra_calls=effects, frame_J={arm: [j for j, _ in values] for arm, values in scores.items()})
     summary = {arm: dict(totals[arm], mean_JF_percent=100 * mean(v["scores"][arm]["JF"] for v in videos.values()))
-               for arm in ARMS}
+               for arm in arms}
     write_json(args.output / "report.json", dict(summary=summary, videos=videos))
     print(summary)
 
@@ -112,6 +113,7 @@ def score(args, plan):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("stage", choices=("run", "score"))
+    parser.add_argument("--experiment", choices=("trigger", "window16"), default="trigger")
     parser.add_argument("--iou", type=float, default=0.1)
     for name, default in dict(images="outputs/mevis12_short_e2e.74xkUHhR", output="outputs/mevis12_trigger",
                               plan="experiments/mevis12.json", split="data/mevis/valid_u",
@@ -122,6 +124,10 @@ def main():
         parser.error("--iou must be between 0 and 1")
     plan = load_plan(args.plan)
     config = dict(plan=plan, iou=args.iou, model=str(args.model.resolve()), images=str(args.images.resolve()))
+    arms, interval = ARMS, 8
+    if args.experiment == "window16":
+        arms, interval = ("recent8", "uniform16"), 16
+        config.update(experiment="window16", interval=interval, sampling=list(arms))
     manifest = args.output / "config.json"
     args.output.mkdir(parents=True, exist_ok=True)
     if manifest.exists():
@@ -132,13 +138,15 @@ def main():
     else:
         parser.error("Missing run configuration")
     if args.stage == "score":
-        score(args, plan)
+        score(args, plan, arms, interval)
         return
     infer = qwen_inference(args.model)
-    for arm in ARMS:
+    for arm in arms:
         args.stage = arm
         for sample in plan:
-            timeline = run_video(args, sample, infer, Schedule(arm, args.iou))
+            window_test = args.experiment == "window16"
+            schedule = Schedule("iou" if window_test else arm, args.iou, interval)
+            timeline = run_video(args, sample, infer, schedule, arm if window_test else "recent8")
             write_json(args.output / arm / sample["video"] / "timeline.json", timeline)
 
 
