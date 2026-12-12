@@ -29,7 +29,7 @@ def evidence(src, sample):
     return info["frames"], digest(json.dumps([info, hashes]).encode())
 
 
-def run_video(args, sample, infer):
+def run_video(args, sample, infer, schedule=None):
     src = args.images / "short" / sample["video"]
     n, shared = evidence(src, sample)
     dest = args.output / args.stage / sample["video"]
@@ -37,11 +37,18 @@ def run_video(args, sample, infer):
     memory = TrackMemory(sample["sentence"])
     backend = SETTINGS if args.stage == "deepseek" else dict(model=str(args.model.resolve()), max_new_tokens=512,
                                                              do_sample=False)
+    calls = []
+    selected = None
     for t in range(n):
         ids, masks = candidates(src, t)
         memory.observe(t, ids, masks)
-        if t % 8:
-            continue
+        if schedule is None:
+            if t % 8:
+                continue
+        else:
+            reasons = schedule.step(t, ids, masks, selected)
+            if not reasons:
+                continue
         shown = list(range(max(0, t-7), t+1))
         visible = {i: sorted(memory.positions[i]) for i in shown}
         pool = sorted(set().union(*visible.values()))
@@ -70,7 +77,11 @@ def run_video(args, sample, infer):
         else:
             row.update(selected=selected, updates=updates)
             write_json(path, row)
+        if schedule is not None:
+            calls.append(dict(frame=t, reasons=reasons, selected=selected, seconds=row["seconds"]))
         print(args.stage, sample["video"], t, selected, "cached" if cached else "saved", flush=True)
+
+    return dict(evidence=shared, frames=n, calls=calls)
 
 
 def score_video(args, sample, split):
@@ -118,6 +129,19 @@ def score_video(args, sample, split):
                 counts=counts, first_difference=first, both_valid_windows=common)
 
 
+def qwen_inference(path):
+    from rvos.language import VisionLanguageModel
+    model = VisionLanguageModel(path)
+
+    def infer(prompt, images):
+        frames = []
+        for data in images:
+            with Image.open(io.BytesIO(data)) as im:
+                frames.append(im.convert("RGB"))
+        return dict(answer=model.ask(frames, prompt, max_new_tokens=512))
+    return infer
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("stage", choices=(*SIDES, "score"))
@@ -151,15 +175,7 @@ def main():
         return
     infer = ask
     if args.stage == "qwen":
-        from rvos.language import VisionLanguageModel
-        model = VisionLanguageModel(args.model)
-
-        def infer(prompt, images):
-            frames = []
-            for data in images:
-                with Image.open(io.BytesIO(data)) as im:
-                    frames.append(im.convert("RGB"))
-            return dict(answer=model.ask(frames, prompt, max_new_tokens=512))
+        infer = qwen_inference(args.model)
     for sample in plan:
         run_video(args, sample, infer)
 
