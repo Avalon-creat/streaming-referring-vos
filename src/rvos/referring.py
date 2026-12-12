@@ -21,14 +21,14 @@ import cv2
 import numpy as np
 from PIL import Image
 
-from rvos.language import VisionLanguageModel, propose_phrase, select_tracks
+from rvos.language import FALLBACK_PHRASE, VisionLanguageModel, propose_phrase, select_tracks
+from rvos.language import shrink_frame as _shrink
 from rvos.memory import TrackMemory
 from rvos.sam3_model import Sam3InstanceModel
 from rvos.streaming import FrameInstances, InstanceTracker
 from rvos.visualization import draw_marks
 
 # Phrase given to the detector if the language model returns nothing usable.
-FALLBACK_PHRASE = "object"
 
 
 @dataclass(frozen=True)
@@ -204,14 +204,6 @@ def _union_mask(
         if int(track_id) in selected_ids:
             mask |= track_mask
     return mask
-
-
-def _shrink(frame: Image.Image, max_side: int) -> Image.Image:
-    """Scale a frame down so that its longer side is at most `max_side`."""
-    scale = max_side / max(frame.size)
-    if scale >= 1:
-        return frame
-    return frame.resize((round(frame.width * scale), round(frame.height * scale)))
 
 
 def _marked_frame(

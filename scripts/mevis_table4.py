@@ -21,10 +21,11 @@ def entries(split):
 
 
 def prepare(args):
-    from rvos.language import VisionLanguageModel, propose_phrase
-    from rvos.referring import _shrink, FALLBACK_PHRASE
-    from rvos.video_io import iter_frames
-    model = VisionLanguageModel(args.phrase_model)
+    from PIL import Image
+    from rvos.language import FALLBACK_PHRASE, VisionLanguageModel, propose_phrase, shrink_frame
+
+    model = VisionLanguageModel(args.model)
+    videos = load(args.split / "meta_expressions.json")["videos"]
     for sample, _ in entries(args.split):
         dest = case_dir(args, sample)
         dest.mkdir(parents=True, exist_ok=True)
@@ -34,8 +35,11 @@ def prepare(args):
             if any(saved[k] != val for k, val in sample.items()):
                 raise ValueError(f"Changed expression: {path}")
             continue
-        first = next(iter_frames(args.split / "JPEGImages" / sample["video"]))
-        phrase = propose_phrase(model, _shrink(first, 640), sample["sentence"]) or FALLBACK_PHRASE
+        video = sample["video"]
+        first = videos[video]["frames"][0]
+        with Image.open(args.split / "JPEGImages" / video / f"{first}.jpg") as image:
+            phrase = propose_phrase(model, shrink_frame(image.convert("RGB"), 640), sample["sentence"])
+        phrase = phrase or FALLBACK_PHRASE
         write_json(path, dict(sample, phrase=phrase))
         print("phrase", sample["video"], sample["expression"], phrase, flush=True)
 
@@ -138,7 +142,7 @@ def score(args):
         benchmark="MeViS original valid_u (StreamingRVOS Table 4)",
         metadata_sha256=hashlib.sha256((args.split / "meta_expressions.json").read_bytes()).hexdigest(),
         metrics_revision="295825bd417d30af3da5d24bf3455ccd06038371",
-        summary=summary, expressions=rows,
+        language_model=str(args.model.resolve()), summary=summary, expressions=rows,
     ))
     print(summary)
 
@@ -146,8 +150,8 @@ def score(args):
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("stage", choices=("inventory","prepare","generate","select","score"))
-    for key, default in dict(split="data/mevis/table4_valid_u", output="/root/autodl-tmp/rvos/mevis_table4_793",
-                             sam3="checkpoints/sam3.pt", phrase_model="checkpoints/Qwen2.5-VL-7B-Instruct",
+    for key, default in dict(split="data/mevis/table4_valid_u", output="/root/autodl-tmp/rvos/mevis_table4_793_qwen35",
+                             sam3="checkpoints/sam3.pt",
                              model="/root/autodl-tmp/rvos/checkpoints/Qwen3.5-9B").items():
         p.add_argument("--"+key.replace("_","-"), type=Path, default=Path(default))
     args = p.parse_args()

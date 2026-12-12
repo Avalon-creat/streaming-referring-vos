@@ -31,3 +31,7 @@ identical to the v2 publisher's image archive. The authors' public 4b.zip
 at https://huggingface.co/winking636/StreamingRVOS/tree/main/eval_results
 contains 4b/MEVIS_U/results.json (793 matching expression IDs) and
 4b/MEVIS_U/mevis_valu.json (J 56.11, F 64.28, J&F 60.20).
+
+The current runner uses the Qwen3.5-9B environment and the same checkpoint
+for first-frame phrase extraction and all subsequent selection and memory calls.
+Its default output is /root/autodl-tmp/rvos/mevis_table4_793_qwen35.

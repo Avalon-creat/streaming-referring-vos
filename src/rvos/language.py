@@ -8,6 +8,17 @@ import torch
 from PIL import Image
 from transformers import AutoConfig, AutoModelForImageTextToText, AutoProcessor
 
+FALLBACK_PHRASE = "object"
+
+
+def shrink_frame(frame: Image.Image, max_side: int) -> Image.Image:
+    """Scale a frame down so that its longer side is at most `max_side`."""
+    scale = max_side / max(frame.size)
+    if scale >= 1:
+        return frame
+    return frame.resize((round(frame.width * scale), round(frame.height * scale)))
+
+
 PHRASE_PROMPT = """\
 A segmentation model has to find the objects described by this sentence in a video:
 
