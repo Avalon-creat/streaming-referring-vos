@@ -8,9 +8,8 @@ from pathlib import Path
 from statistics import mean
 from types import SimpleNamespace
 
-from mevis_backend_e2e import load, qwen_inference, run_video
-from mevis_trigger import Schedule
-from mevis_short_e2e import candidates, selected_mask, write_json
+from selection import (Schedule, candidates, load, qwen_inference, run_video,
+                       selected_mask, write_json)
 
 
 def entries(split):
@@ -97,7 +96,7 @@ def select(args):
             continue
         sample = load(dest / "sample.json")
         opts = SimpleNamespace(stage="iou", images=dest, output=dest, model=args.model)
-        timeline = run_video(opts, sample, infer, Schedule("iou", 0.1))
+        timeline = run_video(opts, sample, infer, Schedule(0.1))
         write_json(path, timeline)
 
 

@@ -6,7 +6,7 @@ import numpy as np
 from pycocotools import mask as coco
 sys.path.insert(0, str(Path.cwd() / "scripts"))
 import argparse
-from mevis_short_e2e import candidates, selected_mask, write_json
+from selection import candidates, selected_mask, write_json
 from streamingrvos_metrics import db_eval_iou, db_eval_boundary
 
 def repair(text):

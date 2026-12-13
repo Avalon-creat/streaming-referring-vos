@@ -1,10 +1,8 @@
 # 环境配置
 
-中文 | [English](setup_en.md)
-
 ## 要求
 
-- Linux，NVIDIA 显卡，显存至少 24 GB（开发时用的是 L40，48 GB）
+- Linux，NVIDIA 显卡，全量评测使用 A800 80 GB
 - conda
 - 能访问 GitHub（克隆时可以指定代理，见下）
 
@@ -41,46 +39,7 @@ SAM 3 的权重以 SAM License 发布在 Hugging Face 的 `facebook/sam3` 仓库
 bash scripts/download_weights.sh
 ```
 
-### Qwen2.5-VL
 
-各脚本默认从 `checkpoints/Qwen2.5-VL-7B-Instruct` 读取 Qwen2.5-VL-7B-Instruct（约 17 GB）。从 ModelScope 下载：
+### Qwen3.5-9B 和 MeViS
 
-```bash
-pip install modelscope
-modelscope download --model Qwen/Qwen2.5-VL-7B-Instruct \
-    --local_dir checkpoints/Qwen2.5-VL-7B-Instruct
-```
-
-或从 Hugging Face 下载：
-
-```bash
-pip install huggingface_hub
-huggingface-cli download Qwen/Qwen2.5-VL-7B-Instruct \
-    --local-dir checkpoints/Qwen2.5-VL-7B-Instruct
-```
-
-模型放在其他目录时，用各脚本的 `--vlm` 参数指定。
-
-## 数据
-
-MeViS 的 `valid_u` 部分（50 段带标注掩码的视频，CC BY-NC-SA 4.0）用下面的脚本下载到 `data/mevis/valid_u/`：
-
-```bash
-bash scripts/download_mevis.sh
-```
-
-无法直接访问 Hugging Face 时，把 `HF_ENDPOINT` 设为镜像地址，例如 `https://hf-mirror.com`。
-
-## 目录
-
-```
-docs/          文档
-scripts/       命令行入口和环境脚本
-src/rvos/      Python 包
-tests/         单元测试
-third_party/   固定版本的外部代码（不进版本库）
-checkpoints/   模型权重（不进版本库）
-data/          数据集和测试视频（不进版本库）
-outputs/       运行结果（不进版本库）
-logs/          运行日志（不进版本库）
-```
+请按[复现实验](../README.md#复现实验)准备独立的推理环境、模型权重与数据。

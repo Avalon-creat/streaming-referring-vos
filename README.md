@@ -4,7 +4,7 @@
 
 **本分支在小组基线上加入了按对象组织的跨窗口记忆和异常触发复核。** 全量实验冻结 SAM 3 与 Qwen3.5-9B，无需针对 RVOS 额外训练。在原版 MeViS Valᵘ 的 793 条表达上，在线决策取得 **56.46 J&F**，固定历史的离线输出修复回放取得 **60.57 J&F**。
 
-[核心代码](#核心代码) · [复现实验](#复现实验) · [评测结果](#评测结果) · [原始基线](docs/baseline.md) · [Baseline in English](README_en.md)
+[核心代码](#核心代码) · [复现实验](#复现实验) · [评测结果](#评测结果)
 
 ## 从视频帧到目标掩码
 
@@ -32,10 +32,10 @@
 | 想了解的问题 | 建议从这里读起 |
 |---|---|
 | 全量实验如何串联 | [启动脚本](scripts/run_mevis_table4.sh) → [四阶段评测入口](scripts/mevis_table4.py) |
-| 如何生成候选和编号图 | [逐帧跟踪](src/rvos/streaming.py) · [标注与基线](src/rvos/referring.py) |
-| 如何构建每次模型输入 | [run_video](scripts/mevis_backend_e2e.py) · [选择提示词与掩码并集](scripts/mevis_short_e2e.py) |
+| 如何生成候选和编号图 | [逐帧跟踪](src/rvos/streaming.py) · [轨迹编号](src/rvos/referring.py) |
+| 如何构建每次模型输入 | [run_video](scripts/selection.py) · [选择提示词与掩码并集](scripts/selection.py) |
 | 如何记录与读取事件 | [TrackMemory](src/rvos/memory.py) |
-| 何时复核、如何验证选择 | [Schedule](scripts/mevis_trigger.py) · [read_selection](scripts/compare_qwen.py) |
+| 何时复核、如何验证选择 | [Schedule](scripts/selection.py) · [read_selection](scripts/selection.py) |
 | 如何对齐论文表 4 | [数据来源与协议](experiments/table4/README.md) · [校验脚本](scripts/table4_verify.py) · [评分函数](scripts/streamingrvos_metrics.py) |
 
 ## 复现实验
@@ -101,7 +101,7 @@ conda run --no-capture-output -n rvos python scripts/rescore_visibility.py --out
 
 **记忆与复核是否运行？** 736 条表达曾读取当前视觉窗口之前的事件证据。1,658 次额外复核中，893 次保持原选择，680 次产生有效变化，85 次输出无效。要估计模块的独立收益，还需在相同表达上分别关闭历史回传和提前复核。
 
-开发阶段使用过验证集中的 12 条表达。原始小组基线的 57.30 来自 v2 的 150 条随机样本，不能直接用来计算全量提升。完整历史配置及用法见[基线文档](docs/baseline.md)。
+开发阶段使用过验证集中的 12 条表达。原始小组基线的 57.30 来自 v2 的 150 条随机样本，不能直接用来计算全量提升。
 
 ## 参考与致谢
 
